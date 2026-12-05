@@ -15,6 +15,8 @@ Config (environment):
   VAULT_RECALL_EXTRA   optional reference folders, os.pathsep-separated; hits capped per prompt
   VAULT_RECALL_CACHE   index/log/model cache (default ~/.cache/vault-recall)
   VAULT_RECALL_MODEL   fastembed model (default BAAI/bge-small-zh-v1.5)
+  VAULT_RECALL_RERANK  optional fastembed cross-encoder, e.g. BAAI/bge-reranker-base (~1.1GB, +~1.5s/prompt);
+                       when set, the hook keeps only candidates scoring >= HOOK_RERANK_FLOOR
 """
 import json
 import os
@@ -61,6 +63,11 @@ SYSTEM_PROMPT_RE = re.compile(r"^\s*<|<task-notification>|^Below is a conversati
 HOOK_ABS_FLOOR = 6.0      # BM25 top hit must score at least this to admit keyword hits
 HOOK_REL_FLOOR = 0.6      # keyword hits must score >= this fraction of the BM25 top hit
 HOOK_COS_FLOOR = 0.47     # vector hits admitted on their own above this cosine
+# A cross-encoder separates relevant from unrelated where cos/BM25 overlap. On 44 hand-labelled prompts,
+# bge-reranker-base with floor -3.3 gave useful 53 / noise 44 vs 60 / 62 with score floors only.
+RERANK_MODEL = os.environ.get("VAULT_RECALL_RERANK", "")
+HOOK_RERANK_FLOOR = -3.3   # calibrated for bge-reranker-base; recalibrate for another model
+RERANK_DOC_CHARS = 300
 HOOK_MAX_CHARS = 1300
 HOOK_MAX_NEIGHBORS = 3    # per hit: 1-hop wiki-link neighbours (out-links first, then back-links)
 HOOK_HEADER = "相关记忆（关键词+语义自动召回，按需 Read 原文；不相关就忽略。↔ 是 wiki-link 邻居，可顺藤读）："
@@ -85,6 +92,30 @@ def get_embedder():
             log({"ts": time.strftime("%F %T"), "embed_error": repr(e)})
             _embedder = False
     return _embedder or None
+
+
+_reranker = None
+
+
+def get_reranker():
+    """Lazy-load the optional cross-encoder; None if unset or unavailable (hook falls back to score floors)."""
+    global _reranker
+    if _reranker is None:
+        _reranker = False
+        if RERANK_MODEL:
+            try:
+                from fastembed.rerank.cross_encoder import TextCrossEncoder
+                _reranker = TextCrossEncoder(RERANK_MODEL, cache_dir=str(MODEL_DIR))
+            except Exception as e:  # noqa: BLE001
+                log({"ts": time.strftime("%F %T"), "rerank_error": repr(e)})
+    return _reranker or None
+
+
+def rerank_select(hits: list[dict], scores: list[float]) -> list[dict]:
+    """Keep hits whose cross-encoder score clears the floor, best first; stale memories go last."""
+    kept = sorted((h | {"rr": round(float(s), 3)} for h, s in zip(hits, scores) if s >= HOOK_RERANK_FLOOR),
+                  key=lambda h: -h["rr"])
+    return sorted(kept, key=lambda h: h["title"].endswith("[stale]"))
 
 
 def tokenize(text: str) -> list[str]:
@@ -288,10 +319,18 @@ def hook_context(prompt: str) -> str:
     sync(db, HOOK_EMBED_LIMIT)
     hits = search(db, prompt[:500], HOOK_TOP_K * 3)
     chosen, n_extra = [], 0
-    top_bm = max((h["bm25"] or 0.0 for h in hits), default=0.0)
-    # the BM25 #1 leads: proper nouns are exact terms a small embedding model doesn't know
-    # stale memories go last, so they surface only when nothing current qualifies
-    for h in sorted(select_for_hook(hits), key=lambda h: (h["title"].endswith("[stale]"), (h["bm25"] or 0.0) != top_bm)):
+    if hits and (rr := get_reranker()):
+        docs = []
+        for h in hits:
+            _, desc, body = parse_note(Path(h["path"]))
+            docs.append(f"{h['title']}\n{desc}\n{body[:RERANK_DOC_CHARS]}")
+        ordered = rerank_select(hits, list(rr.rerank(prompt[:RERANK_DOC_CHARS], docs)))
+    else:
+        top_bm = max((h["bm25"] or 0.0 for h in hits), default=0.0)
+        # the BM25 #1 leads: proper nouns are exact terms a small embedding model doesn't know
+        # stale memories go last, so they surface only when nothing current qualifies
+        ordered = sorted(select_for_hook(hits), key=lambda h: (h["title"].endswith("[stale]"), (h["bm25"] or 0.0) != top_bm))
+    for h in ordered:
         if is_extra(h["path"]):
             if n_extra >= HOOK_MAX_EXTRA:
                 continue
@@ -299,7 +338,8 @@ def hook_context(prompt: str) -> str:
         chosen.append(h)
     chosen = chosen[:HOOK_TOP_K]
     log({"ts": time.strftime("%F %T"), "q": prompt[:120], "inject": bool(chosen),
-         "top": [(rel(h["path"]), h["bm25"], h["cos"]) for h in hits[:6]]})
+         "top": [(rel(h["path"]), h["bm25"], h["cos"]) for h in hits[:6]],
+         "rr": [(rel(h["path"]), h.get("rr")) for h in chosen]})
     if not chosen:
         return ""
     lines = [HOOK_HEADER]
@@ -340,6 +380,9 @@ def selftest() -> None:
     assert len(select_for_hook([h(10.0, None), h(7.0, 0.3), h(2.0, 0.2)])) == 2   # BM25 #1 needs no vector
     assert len(select_for_hook([h(10.0, 0.4), h(7.5, None)])) == 1               # uncorroborated keyword hit dropped
     assert len(select_for_hook([h(None, 0.50)])) == 1                  # semantic-only hit admitted
+    r = lambda t: {"title": t}  # noqa: E731
+    got = rerank_select([r("a"), r("b [stale]"), r("c"), r("d")], [-1.0, 2.0, 0.5, -9.0])
+    assert [x["title"] for x in got] == ["c", "a", "b [stale]"], got   # below floor dropped, best first, stale last
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
