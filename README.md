@@ -1,5 +1,7 @@
 # vault-recall
 
+中文 | [English](README.en.md)
+
 给 Claude Code 用的 **Markdown 文件记忆系统**：记忆就是一个文件夹里的 `.md` 文件（可以直接放进 Obsidian vault），每次你提问时，hook 自动把最相关的几条记忆注入上下文。
 
 - **文件是真源**：索引只是可随时删除重建的 SQLite 缓存，换工具不用迁移数据
@@ -9,7 +11,7 @@
 - **会弃权**：无主题的短句（"好了吗"、"commit"）不注入；过时记忆排在最后
 - **单文件、无服务**：一个 Python 脚本，不需要数据库服务、API key 或常驻进程
 
-> English: a file-based memory system for Claude Code. Memories are plain Markdown files; a `UserPromptSubmit` hook runs hybrid BM25 + vector search (jieba / FTS5 / bge-small-zh, fused with RRF), adds 1-hop wiki-link neighbours, and injects the top few hits as one-line summaries with paths. Tuned for Chinese; swap the embedding model via `VAULT_RECALL_MODEL` for other languages.
+> English: [README.en.md](README.en.md)
 
 ## 它注入的样子
 
