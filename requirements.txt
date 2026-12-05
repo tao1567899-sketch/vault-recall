@@ -1,0 +1,4 @@
+jieba>=0.42
+# optional: vector search (falls back to BM25 only without these)
+fastembed>=0.3
+numpy>=1.24
