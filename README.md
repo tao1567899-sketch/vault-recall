@@ -99,6 +99,7 @@ python3 skills/recall/memsearch.py --selftest
 - **用 `[[双链]]` 连 2–4 条相关记忆**。不需要图数据库，链接本身就是图。
 - **`MEMORY.md` 有上限**：只放长期规则和当前活跃事项，超过 3KB 就把旧的移进 `INDEX-archive.md`。其余记忆靠检索找到。
 - **过时不删**：加 `status: stale`，召回时排在所有现行记忆之后，只在没有别的可选时出现。
+- **事实与推断分开、旧结论带范围、活跃事项能关**：可选 frontmatter `basis: stated|inferred`、`scope:`、`close:`。思路借鉴自 MindMem（[arXiv 2611.16223](https://arxiv.org/abs/2611.16223)）：推断不写回成事实，改主意时保留旧解释及其情境，未结事项要能被显式关闭。
 
 ## 工作原理
 

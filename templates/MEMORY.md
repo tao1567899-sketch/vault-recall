@@ -9,9 +9,10 @@
 
 ## 当前活跃
 
-- [[example-project|示例项目]] — 状态 + 砍掉条件或截止日
+- [[example-project|示例项目]] — 状态 + close:截止日或判据
 
 ## 维护约定
 
-- 新增一条就考虑退役一条；超过 3KB 时把最旧的「当前活跃」移进 [[INDEX-archive]]。
-- 过时的记忆不删：加 `status: stale` + 顶部 callout 说明原因，召回时自动排到最后。
+- 新增一条就考虑退役一条；「当前活跃」每条必带 `close:`（日期或判据），到期或超过 3KB 时移进 [[INDEX-archive]]。
+- 过时的记忆不删：加 `status: stale` + 顶部 callout 说明原因，召回时自动排到最后。改主意时新旧结论并存，各写 `scope:`。
+- `basis: inferred` 的记忆是推断出来的，用之前先跟用户确认，不要当成定论。
