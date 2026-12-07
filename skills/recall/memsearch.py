@@ -148,6 +148,8 @@ def parse_note(path: Path) -> tuple[str, str, str]:
             title = f"{name} ({path.stem})"
         if d:
             desc = d.group(1).strip().strip("\"'")
+        if re.search(r"^basis:\s*inferred\b", fm, re.M):
+            title = f"{title} [inferred]"   # guessed, not stated by the user: confirm before relying on it; before the status tag so [stale] stays last
         if s and (is_extra(path) or s.group(1) == "stale"):
             title = f"{title} [{s.group(1)}]"   # reference pages show their review status; stale memories rank last
     return title, desc or first_prose_line(body), body
@@ -421,6 +423,9 @@ def selftest() -> None:
         assert hook_context("好了吗") == "" and hook_context("/recall x") == ""
         assert json.loads(LOG_PATH.read_text(encoding="utf-8").splitlines()[-1])["inject"] is True
         db.close()
+        guess = root / "guess.md"
+        guess.write_text("---\ndescription: d\nbasis: inferred\nstatus: stale\n---\n正文", encoding="utf-8")
+        assert parse_note(guess)[0].endswith("[inferred] [stale]"), parse_note(guess)   # stale stays the last tag
     print("selftest ok")
 
 

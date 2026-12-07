@@ -99,7 +99,7 @@ Thresholds (entries per turn, score cutoffs) are constants at the top of `memsea
 - **Link 2–4 related memories with `[[wiki-links]]`**. No graph database needed; the links are the graph.
 - **`MEMORY.md` is capped**: only long-term rules and currently active items; once it exceeds 3KB, move older entries into `INDEX-archive.md`. Everything else is found through retrieval.
 - **Stale isn't deleted**: add `status: stale`; at recall time it ranks after every current memory and only appears when there's nothing else.
-- **Separate facts from inferences, scope old conclusions, make active items closable**: optional frontmatter `basis: stated|inferred`, `scope:`, `close:`. Borrowed from MindMem ([arXiv 2611.16223](https://arxiv.org/abs/2611.16223)): inferences aren't written back as facts, a change of mind keeps the old interpretation with its context, and open loops must be explicitly closable.
+- **Separate facts from inferences, scope old conclusions, make active items closable**: optional frontmatter `basis: stated|inferred`, `scope:`, `close:`; `inferred` memories are recalled with an `[inferred]` tag on the title. Borrowed from MindMem ([arXiv 2611.16223](https://arxiv.org/abs/2611.16223)): inferences aren't written back as facts, a change of mind keeps the old interpretation with its context, and open loops must be explicitly closable.
 
 ## How it works
 
